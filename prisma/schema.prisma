@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// === CONFIGURAÇÃO DO JOGO ===
+
+model Game {
+  id             String     @id @default(cuid())
+  name           String     @unique
+  totalRounds    Int        @default(8)
+  currentRound   Int        @default(0)
+  status         GameStatus @default(SETUP)
+  economicParams Json       // EconomicParams tipado com Zod
+  createdBy      String
+  teams          Team[]
+  rounds         Round[]
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
+
+enum GameStatus {
+  SETUP
+  ACTIVE
+  PAUSED
+  FINISHED
+}
+
+// === EQUIPES ===
+
+model Team {
+  id        String        @id @default(cuid())
+  gameId    String
+  game      Game          @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  name      String
+  decisions Decision[]
+  results   RoundResult[]
+  createdAt DateTime      @default(now())
+
+  @@unique([gameId, name])
+}
+
+// === MEMBROS DA EQUIPE ===
+
+model TeamMember {
+  id     String @id @default(cuid())
+  teamId String
+  userId String
+  role   TeamRole @default(MEMBER)
+
+  @@unique([teamId, userId])
+}
+
+enum TeamRole {
+  LEADER
+  MEMBER
+}
+
+// === DECISÕES POR RODADA ===
+
+model Decision {
+  id          String         @id @default(cuid())
+  teamId      String
+  team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  round       Int
+  status      DecisionStatus @default(DRAFT)
+  data        Json           // DecisionData tipado com Zod
+  submittedAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([teamId, round])
+}
+
+enum DecisionStatus {
+  DRAFT
+  SUBMITTED
+  LOCKED
+}
+
+// === RESULTADOS FINANCEIROS POR RODADA ===
+
+model RoundResult {
+  id              String   @id @default(cuid())
+  teamId          String
+  team            Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  round           Int
+  incomeStatement Json     // DRE
+  balanceSheet    Json     // Balanço Patrimonial
+  cashFlow        Json     // Fluxo de Caixa
+  kpis            Json     // KPIs e scoring
+  marketData      Json     // Dados de mercado da equipe
+  calculatedAt    DateTime @default(now())
+
+  @@unique([teamId, round])
+}
+
+// === ESTADO DO MERCADO POR RODADA ===
+
+model Round {
+  id          String      @id @default(cuid())
+  gameId      String
+  game        Game        @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  number      Int
+  marketState Json        // MarketState (demanda, eventos, cenário macro)
+  status      RoundStatus @default(PENDING)
+
+  @@unique([gameId, number])
+}
+
+enum RoundStatus {
+  PENDING
+  DECISIONS_OPEN
+  PROCESSING
+  COMPLETED
+}
